@@ -1,0 +1,6 @@
+{
+  "best_model": "xgboost",
+  "logistic_regression_auc": 0.7709557686359418,
+  "xgboost_auc": 0.774979218218373,
+  "net_business_benefit_usd": 47133.0
+}

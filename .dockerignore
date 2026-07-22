@@ -1,0 +1,13 @@
+__pycache__
+*.pyc
+.pytest_cache
+predictions.db
+.git
+.github
+tests
+data
+model/plots
+model/business_impact_report.md
+model/metrics.json
+README.md
+.gitignore
