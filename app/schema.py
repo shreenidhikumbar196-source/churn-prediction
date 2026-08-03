@@ -49,3 +49,4 @@ class ChurnPrediction(BaseModel):
     churn_prediction: Literal["Yes", "No"]
     risk_tier: Literal["Low", "Medium", "High"]
     model_name: str
+    top_drivers: list[dict] = []

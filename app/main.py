@@ -53,11 +53,17 @@ class PredictionLog(Base):
 Base.metadata.create_all(bind=engine)
 
 # --- load model artifact once at startup ---
+import shap  # noqa: E402
+
 try:
     artifact = joblib.load(MODEL_PATH)
+    if artifact["model_name"] == "xgboost":
+        explainer = shap.TreeExplainer(artifact["model"])
+    else:
+        explainer = None  # LinearExplainer needs background data we don't have at load time
 except FileNotFoundError:
     artifact = None
-
+    explainer = None
 
 def risk_tier_from_prob(p: float) -> str:
     if p >= 0.6:
@@ -86,7 +92,16 @@ def predict(customer: CustomerFeatures):
 
     X = artifact["preprocessor"].transform(features)
     prob = float(artifact["model"].predict_proba(X)[:, 1][0])
-    pred = "Yes" if prob >= 0.5 else "No"
+
+    top_drivers = []
+    if explainer is not None:
+        feature_names = artifact["preprocessor"].get_feature_names_out()
+        shap_vals = explainer.shap_values(X)[0]
+        contributions = list(zip(feature_names, shap_vals))
+        top5 = sorted(contributions, key=lambda x: abs(x[1]), reverse=True)[:5]
+        top_drivers = [{"feature": f, "impact": round(float(v), 4)} for f, v in top5]
+    threshold = artifact.get("threshold", 0.5)
+    pred = "Yes" if prob >= threshold else "No"
     tier = risk_tier_from_prob(prob)
 
     # log to DB (best-effort; don't fail the request if logging hiccups)
@@ -109,8 +124,8 @@ def predict(customer: CustomerFeatures):
         churn_prediction=pred,
         risk_tier=tier,
         model_name=artifact["model_name"],
+        top_drivers=top_drivers,
     )
-
 
 @app.get("/predictions/log")
 def get_recent_predictions(limit: int = 20):

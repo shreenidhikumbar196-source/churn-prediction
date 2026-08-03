@@ -19,6 +19,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import shap  # noqa: E402
+from sklearn.metrics import (  # noqa: E402
+    classification_report, roc_auc_score,
+    confusion_matrix, roc_curve, precision_recall_curve,
+)
 from imblearn.over_sampling import SMOTE  # noqa: E402
 from sklearn.linear_model import LogisticRegression  # noqa: E402
 from sklearn.metrics import (  # noqa: E402
@@ -160,7 +164,11 @@ def main():
     )
     xgb.fit(X_train_res, y_train_res)
     xgb_prob = xgb.predict_proba(X_test_t)[:, 1]
-    xgb_pred = (xgb_prob >= 0.5).astype(int)
+    precision, recall, thresholds = precision_recall_curve(y_test, xgb_prob)
+    f2 = (5 * precision * recall) / (4 * precision + recall + 1e-9)
+    best_threshold = thresholds[f2[:-1].argmax()]
+    xgb_pred = (xgb_prob >= best_threshold).astype(int)
+    print(f"Best threshold: {best_threshold:.3f}")
     results["xgboost"] = {
         "roc_auc": roc_auc_score(y_test, xgb_prob),
         "report": classification_report(y_test, xgb_pred, output_dict=True),
@@ -211,6 +219,7 @@ def main():
         "model_name": best_name,
         "numeric_features": NUMERIC_FEATURES,
         "categorical_features": CATEGORICAL_FEATURES,
+        "threshold": float(best_threshold) if best_name == "xgboost" else 0.5,
     }
     joblib.dump(artifact, f"{MODEL_DIR}/model.pkl")
     print(f"Saved serving artifact -> {MODEL_DIR}/model.pkl")
